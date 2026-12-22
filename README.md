@@ -10,7 +10,7 @@
 
 | 專案 | 內容 |
 | --- | --- |
-| `xsocket` | 自己包的 socket 函式庫，有 `XTcp` 與 `XUdp` 兩個類別。用 `#if WIN32` 同時支援 Windows（DLL）與 Linux（`libxsocket.so`） |
+| `xsocket` | 自己包的 socket 函式庫，原始碼有 `XTcp` 與 `XUdp` 兩個類別。用 `#if WIN32` 同時支援 Windows（DLL）與 Linux（`libxsocket.so`）。Linux 的 `makefile` 只編 `XTcp` |
 | `testsocket` | 最早的 socket 測試程式 |
 | `tcpserver`、`tcpclient` | 用 `XTcp` 寫的 TCP 伺服器與用戶端 |
 | `epoll` | 用 Linux `epoll` 處理多個連線的 TCP 伺服器 |
@@ -36,11 +36,13 @@
 
 ```
 cd src/xsocket
-make
+make -B
 
 cd ../tcpserver
-make
-./run
+make -B
+sh run
 ```
 
-`run` 會把 `LD_LIBRARY_PATH` 指到 `../xsocket` 再啟動伺服器。Windows 上則用 Visual Studio 開各資料夾的 `.sln`。
+repo 收了先前編好的執行檔，所以要用 `make -B` 強制重編。`run` 沒有執行權限，所以用 `sh run`。它會把 `LD_LIBRARY_PATH` 指到 `../xsocket` 再啟動伺服器。
+
+Windows 上用 Visual Studio 開資料夾內的 `.sln`。`tcpserver` 沒有自己的 `.sln`，它的專案掛在 `src/xsocket/xsocket.sln` 裡。`epoll` 用的是 Linux 才有的 `<sys/epoll.h>`，不在任何 `.sln` 裡。
