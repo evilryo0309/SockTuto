@@ -69,8 +69,13 @@ int start(pid_t& pid, const std::string& program, std::vector<std::string>& envi
 
     posix_spawnattr_t how;
     posix_spawnattr_init(&how);
-    posix_spawnattr_setflags(&how, POSIX_SPAWN_SETPGROUP);
+    posix_spawnattr_setflags(&how, POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGDEF);
     posix_spawnattr_setpgroup(&how, 0);
+    // The server ignores this signal, and a started program would inherit that.
+    sigset_t restored;
+    sigemptyset(&restored);
+    sigaddset(&restored, SIGPIPE);
+    posix_spawnattr_setsigdefault(&how, &restored);
 
     std::string name = program;
     std::array<char*, 2> words{name.data(), nullptr};

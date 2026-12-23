@@ -56,6 +56,9 @@ int main(int count, char** words) {
         sigaddset(&stop, SIGTERM);
         pthread_sigmask(SIG_BLOCK, &stop, nullptr);
 
+        // sendfile has no MSG_NOSIGNAL, so a visitor who leaves partway through a file would end the server.
+        std::signal(SIGPIPE, SIG_IGN);
+
         const Site site(options.root, Php(options.php, home.string()));
         const Server server(site, options.port);
         std::printf("http://127.0.0.1:%d/  (this machine only, Ctrl+C stops it)\n", server.port());
