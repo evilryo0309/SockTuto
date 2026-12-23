@@ -3,10 +3,12 @@ import os
 import re
 import signal
 import socket
+import struct
 import subprocess
 import tempfile
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
@@ -30,7 +32,7 @@ class Server:
     def __init__(self, root, *options):
         self.log = tempfile.TemporaryFile("w+b")
         self.process = subprocess.Popen(
-            [SERVER, "--port", "0", "--root", str(root), *options],
+            [SERVER, "--port", "0", "--root", str(root), *options], cwd=root.parent,
             stdout=subprocess.PIPE, stderr=self.log, text=True, bufsize=1)
         line = self.process.stdout.readline()
         found = re.search(r"http://127\.0\.0\.1:(\d+)/", line)
@@ -304,7 +306,7 @@ class RunningACommand(WithASite):
         cls.addClassCleanup(os.environ.pop, "SITESERVER_TEST_SECRET")
 
     def made(self):
-        return [p for folder in (self.base, self.root, Path.cwd()) for p in folder.glob("INJECTED*")]
+        return list(self.base.rglob("*INJECTED*"))
 
     def test_a_command_in_the_query_is_only_text(self):
         for query in (";touch&INJECTED;", ";touch%20INJECTED;", "$(touch${IFS}INJECTED)", "`touch${IFS}INJECTED`",
@@ -388,6 +390,99 @@ class BadRequests(WithASite):
     def test_a_chunked_body_is_refused(self):
         head = b"POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n"
         self.assertEqual(self.server.send(head).status, 501)
+
+
+class ManyRequests(WithASite):
+    @classmethod
+    def fill(cls, root):
+        (root / "index.html").write_text("front")
+        (root / "count.php").write_text("<?= $_GET['n'] * 2 ?>")
+        (root / "endless.php").write_text("<?php ignore_user_abort(true); set_time_limit(0); while (true) usleep(1000);")
+
+    def handles(self):
+        return len(os.listdir(f"/proc/{self.server.process.pid}/fd"))
+
+    def children(self):
+        return Path(f"/proc/{self.server.process.pid}/task").glob("*/children")
+
+    def running(self):
+        return "".join(p.read_text() for p in self.children()).split()
+
+    def settles_at(self, read, wanted, seconds=5):
+        end = time.monotonic() + seconds
+        while (value := read()) != wanted and time.monotonic() < end:
+            time.sleep(0.02)
+        return value
+
+    def test_a_thousand_requests_leave_the_handle_count_where_it_was(self):
+        self.server.get("/")
+        time.sleep(0.2)
+        before = self.handles()
+        for n in range(250):
+            self.assertEqual(self.server.get("/").status, 200)
+            self.assertEqual(self.server.get("/nope.html").status, 404)
+            self.assertEqual(self.server.get("/../secret.txt").status, 403)
+            self.assertEqual(self.server.get(f"/count.php?n={n}").body, str(n * 2).encode())
+        after = self.settles_at(self.handles, before)
+        print(f"\nopen handles: {before} before 1000 requests, {after} after")
+        self.assertEqual(after, before)
+        self.assertEqual(self.running(), [])
+
+    def test_visitors_at_the_same_time_all_get_their_own_answer(self):
+        with ThreadPoolExecutor(40) as pool:
+            bodies = list(pool.map(lambda n: self.server.get(f"/count.php?n={n}").body, range(200)))
+        self.assertEqual(bodies, [str(n * 2).encode() for n in range(200)])
+
+    def test_a_visitor_who_leaves_early_costs_nothing(self):
+        before = self.settles_at(self.handles, -1, seconds=0.3)
+        for raw in (b"", b"GET / HT", b"GET / HTTP/1.1\r\nHost: a\r\n\r\n", b"GET /count.php?n=1 HTTP/1.1\r\nHost: a\r\n\r\n"):
+            for _ in range(20):
+                with socket.create_connection(("127.0.0.1", self.server.port)) as s:
+                    s.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+                    s.sendall(raw)
+        self.assertEqual(self.settles_at(self.handles, before), before)
+        self.assertEqual(self.server.get("/").body, b"front")
+
+    def test_a_visitor_who_sends_one_letter_at_a_time_is_cut_off(self):
+        started = time.monotonic()
+        with socket.create_connection(("127.0.0.1", self.server.port), timeout=0.5) as s:
+            reply = b""
+            while not reply and time.monotonic() - started < 20:
+                s.sendall(b"G")
+                try:
+                    reply = s.recv(4096)
+                except TimeoutError:
+                    pass
+        self.assertEqual(Reply(reply).status, 408)
+        self.assertLess(time.monotonic() - started, 8)
+
+    def test_a_page_that_never_ends_is_stopped_while_others_are_served(self):
+        with ThreadPoolExecutor(1) as pool:
+            endless = pool.submit(self.server.get, "/endless.php")
+            time.sleep(0.5)
+            self.assertEqual(self.server.get("/count.php?n=4").body, b"8")
+            self.assertEqual(endless.result().status, 504)
+        self.assertEqual(self.settles_at(self.running, []), [])
+
+
+class Listening(WithASite):
+    def test_only_this_machine_can_reach_it(self):
+        port = f"{self.server.port:04X}"
+        rows = [line.split()[1] for name in ("tcp", "tcp6") for line in Path(f"/proc/net/{name}").read_text().splitlines()[1:]
+                if line.split()[3] == "0A"]
+        self.assertEqual([row for row in rows if row.endswith(":" + port)], ["0100007F:" + port])
+
+    def test_a_port_in_use_is_an_error_and_not_a_second_server(self):
+        done = subprocess.run([SERVER, "--port", str(self.server.port), "--root", str(self.root)], capture_output=True, text=True, timeout=10)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn(f"cannot listen on port {self.server.port}", done.stderr)
+
+    def test_an_unknown_option_prints_how_to_use_it(self):
+        for words in (["--host", "0.0.0.0"], ["--port", "http"], ["--port"], ["--port", "70000"]):
+            with self.subTest(words):
+                done = subprocess.run([SERVER, *words], capture_output=True, text=True, timeout=10)
+                self.assertEqual(done.returncode, 2)
+                self.assertIn("usage: siteserver", done.stderr)
 
 
 if __name__ == "__main__":
