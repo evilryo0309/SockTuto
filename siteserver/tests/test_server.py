@@ -360,6 +360,22 @@ class WithoutPhp(WithASite):
         self.assertEqual(self.server.get("/").body, b"front")
 
 
+class StartingPhp(WithASite):
+    """The program started for a page prints its own signal settings, because php-cgi changes them once it runs."""
+
+    @classmethod
+    def fill(cls, root):
+        (root / "a.php").write_text("")
+        program = root.parent / "prints-its-signals"
+        program.write_text("#!/bin/sh\nprintf 'Content-Type: text/plain\\r\\n\\r\\n'\nexec grep SigIgn /proc/self/status\n")
+        program.chmod(0o755)
+        cls.options = ("--php", str(program))
+
+    def test_a_broken_pipe_still_ends_a_program_the_server_starts(self):
+        ignored = int(self.server.get("/a.php").body.split()[1], 16)
+        self.assertFalse(ignored & 1 << signal.SIGPIPE - 1)
+
+
 class BadRequests(WithASite):
     @classmethod
     def fill(cls, root):
@@ -407,6 +423,7 @@ class ManyRequests(WithASite):
     @classmethod
     def fill(cls, root):
         (root / "index.html").write_text("front")
+        (root / "big.bin").write_bytes(bytes(5_000_000))
         (root / "count.php").write_text("<?= $_GET['n'] * 2 ?>")
         (root / "endless.php").write_text("<?php ignore_user_abort(true); set_time_limit(0); while (true) usleep(1000);")
 
@@ -451,6 +468,15 @@ class ManyRequests(WithASite):
                 with socket.create_connection(("127.0.0.1", self.server.port)) as s:
                     s.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
                     s.sendall(raw)
+        self.assertEqual(self.settles_at(self.handles, before), before)
+        self.assertEqual(self.server.get("/").body, b"front")
+
+    def test_a_visitor_who_leaves_partway_through_a_large_file_does_not_stop_the_server(self):
+        before = self.settles_at(self.handles, -1, seconds=0.3)
+        for _ in range(20):
+            with socket.create_connection(("127.0.0.1", self.server.port), timeout=5) as s:
+                s.sendall(b"GET /big.bin HTTP/1.1\r\nHost: a\r\n\r\n")
+                self.assertTrue(s.recv(10).startswith(b"HTTP/1.1 2"))
         self.assertEqual(self.settles_at(self.handles, before), before)
         self.assertEqual(self.server.get("/").body, b"front")
 
