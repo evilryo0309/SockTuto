@@ -8,7 +8,7 @@
 
 ## 由來
 
-我跟著一門課程做了一系列 socket 練習（在 [`../src`](../src)），後來自己把它擴充成可以放網站的版本，但那一版沒有存下來。這裡是 2026 年重新寫的，不是找回來的原始碼，也沒有搬用課程的程式碼。最早讓我學會 socket 的是那門課程，在此致謝。
+我跟著一門課程做了一系列 socket 練習（在 [`../src`](../src)），後來自己把它擴充成可以放網站的版本，但那一版沒有存下來。這裡是 2026 年重新寫的，不是找回來的原始碼，也沒有搬用課程的程式碼。謝謝那門課程帶我走過這些練習。
 
 ## 執行
 
@@ -35,14 +35,14 @@ make run
 
 ## 補好的洞
 
-我先在舊的練習 `../src/xhttp` 上確認每一個問題，再重寫：
+我先把舊的練習 `../src/xhttp` 跑起來，確認前三個問題真的存在，再重寫：
 
 | 舊的練習 | 這裡 |
 | --- | --- |
 | 網址會被接進 shell 指令，`/index.php?;touch&INJECTED;` 真的會建立檔案 | 直接啟動 `php-cgi`，不經過 shell。網址只透過環境變數交給 PHP |
 | 每次連線都漏一個 handle，60 次請求後從 5 個變成 65 個 | 每個 handle 都有主人，離開範圍就關閉。1000 次請求前後都是 5 個 |
 | 找不到檔案時直接掛斷，不回 404 | 回 404，附上自己的頁面 |
-| 網址裡的路徑直接接在資料夾後面 | 有 `..` 就回 403，再由 Linux 的 `openat2` 擋下所有離開資料夾的路，包含指向外面的連結 |
+| 只認得最上層的檔名，不支援子資料夾，所以網址爬不出去 | 支援子資料夾，所以要自己守門：有 `..` 就回 403，再由 Linux 的 `openat2` 擋下所有離開資料夾的路，包含指向外面的連結 |
 
 PHP 頁面最多跑 10 秒，輸出最多 8 MB。`php.ini` 關掉了 `phpinfo` 和執行指令的函式，錯誤只寫在終端機，不會送給訪客。
 
@@ -77,9 +77,9 @@ make SANITIZE=address,undefined test
 
 ## English
 
-I followed a course to learn sockets (the exercises are in [`../src`](../src)), then extended them into a server that could host a site, and never saved it. This is a rebuild written from scratch in 2026 with no course code in it. Thanks to the course for teaching me sockets.
+I followed a course to learn sockets (the exercises are in [`../src`](../src)), then extended them into a server that could host a site, and never saved it. This is a rebuild written from scratch in 2026 with no course code in it. Thanks to the course for the exercises that led here.
 
 - **Run it:** Linux 5.6+ and g++ 13+ (Ubuntu 24.04, or WSL on Windows). `sudo apt install git g++ make php-cgi`, then `make run` here, then open <http://127.0.0.1:8080/>.
 - **Test it:** `make test` starts the real server and sends it real requests.
 - **Never put it on the internet.** It listens on `127.0.0.1` only, has no HTTPS, and has no option to change that.
-- **What it fixes:** in the old exercise a crafted address could run a command, every connection leaked a handle, a missing page got no reply, and paths were not checked. Here PHP starts without a shell, 1000 requests leave the handle count at 5, missing pages get a 404, and the kernel refuses any path that leaves the folder.
+- **What it fixes:** in the old exercise a crafted address could run a command, every connection leaked a handle, and a missing page got no reply. Here PHP starts without a shell, 1000 requests leave the handle count at 5, missing pages get a 404, and subfolders work, with the kernel refusing any path that leaves the site folder.
