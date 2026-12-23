@@ -1,7 +1,6 @@
 #include "php.hpp"
 
 #include <fcntl.h>
-#include <poll.h>
 #include <signal.h>
 #include <spawn.h>
 #include <sys/mman.h>
@@ -18,19 +17,14 @@
 #include <utility>
 #include <vector>
 
+#include "deadline.hpp"
+
 namespace {
 
-using Clock = std::chrono::steady_clock;
 using namespace std::chrono_literals;
 
 constexpr auto time_to_run = 10s;
 constexpr std::size_t max_output = 8 * 1024 * 1024;
-
-bool ready(int fd, Clock::time_point deadline) {
-    const auto left = std::chrono::ceil<std::chrono::milliseconds>(deadline - Clock::now());
-    pollfd wait{.fd = fd, .events = POLLIN, .revents = 0};
-    return left.count() > 0 && poll(&wait, 1, static_cast<int>(left.count())) > 0;
-}
 
 // A started program and everything it starts. Whatever happens, none of it outlives this object.
 class Child {
@@ -42,7 +36,7 @@ public:
         kill(-pid_, SIGKILL);
         while (waitpid(pid_, nullptr, 0) < 0 && errno == EINTR) {}
     }
-    bool ends_by(Clock::time_point deadline) const { return ready(watch_.get(), deadline); }
+    bool ends_by(Clock::time_point deadline) const { return ready_by(watch_.get(), deadline); }
 
 private:
     pid_t pid_;
@@ -75,11 +69,8 @@ int start(pid_t& pid, const std::string& program, std::vector<std::string>& envi
 
     posix_spawnattr_t how;
     posix_spawnattr_init(&how);
-    posix_spawnattr_setflags(&how, POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGMASK);
+    posix_spawnattr_setflags(&how, POSIX_SPAWN_SETPGROUP);
     posix_spawnattr_setpgroup(&how, 0);
-    sigset_t none;
-    sigemptyset(&none);
-    posix_spawnattr_setsigmask(&how, &none);
 
     std::string name = program;
     std::array<char*, 2> words{name.data(), nullptr};
@@ -117,7 +108,7 @@ std::expected<Reply, http::Status> Php::run(const http::Request& request, const 
     std::string text;
     std::array<char, 65536> part;
     for (;;) {
-        if (!ready(output.get(), deadline)) return std::unexpected(504);
+        if (!ready_by(output.get(), deadline)) return std::unexpected(504);
         const auto size = read(output.get(), part.data(), part.size());
         if (size < 0) return std::unexpected(500);
         if (size == 0) break;

@@ -2,7 +2,6 @@
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
-#include <poll.h>
 #include <sys/sendfile.h>
 #include <sys/socket.h>
 #include <sys/time.h>
@@ -15,9 +14,10 @@
 #include <string>
 #include <system_error>
 
+#include "deadline.hpp"
+
 namespace {
 
-using Clock = std::chrono::steady_clock;
 using namespace std::chrono_literals;
 
 constexpr int worker_count = 8;
@@ -25,17 +25,11 @@ constexpr auto time_to_ask = 5s;
 constexpr auto time_to_send = 10s;
 constexpr auto time_to_hang_up = 1s;
 
-bool ready_to_read(int fd, Clock::time_point deadline) {
-    const auto left = std::chrono::ceil<std::chrono::milliseconds>(deadline - Clock::now());
-    pollfd wait{.fd = fd, .events = POLLIN, .revents = 0};
-    return left.count() > 0 && poll(&wait, 1, static_cast<int>(left.count())) > 0;
-}
-
 enum class Heard { some, end, late };
 
 Heard hear(int fd, std::string& into, Clock::time_point deadline) {
     std::array<char, 16384> part;
-    if (!ready_to_read(fd, deadline)) return Heard::late;
+    if (!ready_by(fd, deadline)) return Heard::late;
     const auto size = recv(fd, part.data(), part.size(), 0);
     if (size <= 0) return Heard::end;
     into.append(part.data(), static_cast<std::size_t>(size));

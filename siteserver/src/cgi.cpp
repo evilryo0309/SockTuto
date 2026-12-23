@@ -23,8 +23,8 @@ constexpr std::array passed_on{
     Row{"Content-Type", "CONTENT_TYPE"},
 };
 
-// The server writes these itself, or they would name the PHP version.
-constexpr std::array<std::string_view, 6> kept_back{"Status", "X-Powered-By", "Content-Length", "Transfer-Encoding", "Connection", "Server"};
+// The server writes these itself.
+constexpr std::array<std::string_view, 5> kept_back{"Status", "Content-Length", "Transfer-Encoding", "Connection", "Server"};
 
 std::string_view take_line(std::string_view& rest) {
     const auto end = rest.find('\n');

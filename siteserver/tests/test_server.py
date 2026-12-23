@@ -383,9 +383,19 @@ class BadRequests(WithASite):
     def test_endless_headers_are_cut_off(self):
         self.assertEqual(self.server.get("/", headers=["X-Long: " + "a" * 20000]).status, 431)
 
+    def test_a_header_that_never_ends_is_cut_off_long_before_the_time_is_up(self):
+        started = time.monotonic()
+        self.assertEqual(self.server.send(b"GET / HTTP/1.1\r\nX: " + b"a" * 100000).status, 431)
+        self.assertLess(time.monotonic() - started, 4)
+
     def test_a_body_that_is_too_large_is_refused_before_it_is_read(self):
         head = b"POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 99999999\r\n\r\n"
         self.assertEqual(self.server.send(head).status, 413)
+
+    def test_a_visitor_still_sending_a_refused_body_gets_to_read_why(self):
+        body = b"a" * 5000000
+        head = f"POST / HTTP/1.1\r\nHost: a\r\nContent-Length: {len(body)}\r\n\r\n".encode()
+        self.assertEqual(self.server.send(head + body).status, 413)
 
     def test_a_chunked_body_is_refused(self):
         head = b"POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n"
