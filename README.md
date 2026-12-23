@@ -4,6 +4,8 @@
 
 *English: C++ socket programming exercises: a small cross-platform socket wrapper library, TCP and UDP clients and servers, an epoll server, a minimal HTTP server with PHP support, and a syslog listener. [`siteserver/`](siteserver) is my own small web server, written from scratch in 2026.*
 
+**[作品頁 Work page](https://evilryo0309.github.io/work/socktuto/)**
+
 ## 先看這個：`siteserver`
 
 [`siteserver/`](siteserver) 是我自己寫的小型網站伺服器，用 C++ 送出靜態檔案和簡單的 PHP 頁面。`src/` 裡的練習跟著一門課程做，課程教的東西功勞屬於課程。我後來把練習擴充成可以放網站的版本，但那一版沒有存下來，所以 2026 年從頭重寫，沒有搬用課程的程式碼。
