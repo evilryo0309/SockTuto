@@ -1,4 +1,5 @@
 """Starts the real server on a free port of this machine and talks to it over a socket."""
+import html
 import os
 import re
 import signal
@@ -473,6 +474,47 @@ class ManyRequests(WithASite):
             self.assertEqual(self.server.get("/count.php?n=4").body, b"8")
             self.assertEqual(endless.result().status, 504)
         self.assertEqual(self.settles_at(self.running, []), [])
+
+
+class ThePagesInThisRepo(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = Server(HERE / "www")
+        cls.addClassCleanup(cls.server.stop)
+
+    def text(self, target):
+        return self.server.get(target).body.decode()
+
+    def test_every_door_on_the_front_page_opens_with_the_number_painted_on_it(self):
+        doors = re.findall(r'<a class="door"[^>]* href="([^"]+)"[^>]* data-code="(\d+)"', self.text("/"))
+        self.assertEqual(len(doors), 4)
+        for target, code in doors:
+            with self.subTest(target):
+                self.assertEqual(self.server.get(html.unescape(target)).status, int(code))
+
+    def test_every_file_the_pages_ask_for_is_there(self):
+        pages = "".join(self.text(p) for p in ("/", "/hello.php", "/404.html", "/403.html", "/503.html", "/style.css"))
+        wanted = set(re.findall(r'(?:src|href)="(/[^"?]*\.\w+)"', pages)) | set(re.findall(r"url\((/[^)]+)\)", pages))
+        self.assertGreater(len(wanted), 5)
+        for target in wanted:
+            with self.subTest(target):
+                self.assertEqual(self.server.get(target).status, 200)
+
+    def test_nothing_on_the_pages_comes_from_another_machine(self):
+        for target in ("/", "/hello.php", "/404.html", "/403.html", "/503.html", "/style.css", "/dial.js"):
+            with self.subTest(target):
+                self.assertNotRegex(self.text(target), r'(?:src=|url\(|@import |<link [^>]*href=)["\']?(?:https?:)?//')
+
+    def test_the_greeting_shows_a_name_as_text_and_never_as_markup(self):
+        page = self.text("/hello.php?name=%3Cscript%3Ealert(1)%3C/script%3E%22%27")
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;&quot;&#039;", page)
+        self.assertNotIn("<script>alert", page)
+
+    def test_the_greeting_survives_a_name_that_is_not_a_plain_string(self):
+        for query in ("name[]=a", "name=%FF%FE", "name=", "name=" + "a" * 5000):
+            with self.subTest(query[:20]):
+                self.assertEqual(self.server.get("/hello.php?" + query).status, 200)
+        self.assertEqual(self.server.errors().count("PHP "), 0)
 
 
 class Listening(WithASite):

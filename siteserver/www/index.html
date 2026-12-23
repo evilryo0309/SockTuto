@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>這一頁，是它自己送出來的</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/style.css">
+<script src="/dial.js" defer></script>
+</head>
+<body>
+<header><a class="name" href="https://github.com/evilryo0309">Ian Ho</a><a href="https://github.com/evilryo0309/SockTuto">GitHub</a></header>
+<main>
+  <div>
+    <p class="what">一個用 C++ 寫的小伺服器</p>
+    <h1><span>這一頁，</span><span>是它自己</span><span>送出來的。</span></h1>
+    <p class="say">轉盤上的指針走一圈，就是它回答你一次的五個步驟。下面有四扇門，兩扇是故意要闖的。</p>
+    <p class="english" lang="en">A small web server in C++. It sent you this page. Try the four doors below: two of them are break-ins.</p>
+  </div>
+  <svg class="dial" viewBox="-124 -124 248 248" role="img" aria-label="轉盤：接線、讀請求、找檔案、回覆、掛斷">
+    <defs><clipPath id="passed"><path data-wedge d="M0 0V-100A100 100 0 1 1-95.1-30.9Z"/></clipPath></defs>
+    <circle class="face" r="100"/>
+    <text class="number" y="29" font-size="82" data-number>200</text>
+    <g clip-path="url(#passed)"><circle class="wedge" r="100"/><text class="number over" y="29" font-size="82" data-number>200</text></g>
+    <circle class="ring" r="106"/>
+    <line class="hand" x2="-110.3" y2="-35.8" data-hand />
+    <g data-steps><text class="step">接線</text><text class="step">讀請求</text><text class="step">找檔案</text><text class="step">回覆</text><text class="step">掛斷</text></g>
+  </svg>
+</main>
+<ul class="doors">
+  <li><a class="door" style="--h: 72" href="/hello.php" data-code="200"><b>200</b><strong>一頁 PHP，現場畫一個鐘給你</strong><code>/hello.php</code></a></li>
+  <li><a class="door" style="--h: 20" href="/no-such-page" data-code="404"><b>404</b><strong>一頁不存在的東西</strong><code>/no-such-page</code></a></li>
+  <li><a class="door" style="--h: 304" href="/..%2f..%2fetc%2fpasswd" data-code="403"><b>403</b><strong>闖：爬出網站的資料夾</strong><code>/..%2f..%2fetc%2fpasswd</code></a></li>
+  <li><a class="door" style="--h: 160" href="/hello.php?name=;touch+INJECTED;" data-code="200"><b>200</b><strong>闖：在網址裡夾一條指令</strong><code>?name=;touch+INJECTED;</code></a></li>
+</ul>
+<footer>原本那一版沒有存下來，這是 2026 年重新寫的。它只回答這台電腦。</footer>
+</body>
+</html>

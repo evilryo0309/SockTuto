@@ -1,0 +1,81 @@
+@font-face { font-family: Anybody; src: url(/fonts/anybody.woff2) format('woff2'); font-weight: 100 900; font-stretch: 50% 150%; font-display: swap; }
+@font-face { font-family: 'Ming TC'; src: url(/fonts/serif-tc.woff2) format('woff2'); font-weight: 900; font-display: swap; }
+@font-face { font-family: 'Sans TC'; src: url(/fonts/sans-tc.woff2) format('woff2'); font-weight: 400; font-display: swap; }
+
+/* Registered as a number so that a change of hue can move instead of jump. */
+@property --h { syntax: '<number>'; inherits: true; initial-value: 72; }
+
+:root { color-scheme: dark; -webkit-text-size-adjust: 100%; }
+body, .door {
+  --night: oklch(0.155 0.026 var(--h));
+  --shade: oklch(0.235 0.045 var(--h));
+  --tint: oklch(0.8 0.135 var(--h));
+  --soft: oklch(0.76 0.03 var(--h));
+  --line: oklch(0.5 0.07 var(--h));
+  --on-tint: oklch(0.17 0.04 var(--h));
+}
+body {
+  --ink: oklch(0.965 0.012 85);
+  --latin: Anybody, 'Arial Narrow', sans-serif;
+  --ming: 'Ming TC', 'Songti TC', PMingLiU, serif;
+  --gutter: clamp(20px, 4.4vw, 84px);
+  margin: 0; min-height: 100svh; padding: 0 var(--gutter); display: flex; flex-direction: column; overflow-x: clip;
+  background: var(--night); color: var(--ink); font: 400 16px/1.75 'Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+  transition: --h 0.6s cubic-bezier(0.65, 0, 0.2, 1);
+}
+*, *::before, *::after { box-sizing: border-box; }
+h1, h2, p, ul, figure, dl, dd { margin: 0; padding: 0; }
+a { color: inherit; text-decoration-color: var(--tint); text-decoration-thickness: 1.5px; text-underline-offset: 0.28em; }
+a:hover { color: var(--tint); }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
+code { font: 0.92em ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace; color: var(--tint); overflow-wrap: anywhere; }
+
+header { display: flex; justify-content: space-between; align-items: center; height: 68px; }
+header a { text-decoration: none; }
+.name { font: 700 21px/1 var(--latin); font-stretch: 118%; }
+
+main { flex: 1; display: grid; grid-template-columns: 1.15fr 1fr; gap: 0 4vw; align-items: center; }
+.what { color: var(--tint); font: 900 clamp(22px, 2.1vw, 34px)/1.3 var(--ming); }
+h1 { margin: 10px 0 20px; font: 900 min(6.4vw, 11.2vh)/1.14 var(--ming); letter-spacing: -0.015em; overflow-wrap: anywhere; }
+h1 span { display: block; }
+.say { max-width: 34em; }
+.say + .say { margin-top: 6px; }
+.english { color: var(--soft); font-size: 15px; line-height: 1.6; margin-top: 12px; }
+
+.dial { width: min(100%, 60vh); justify-self: center; font-family: var(--latin); overflow: visible; }
+.dial .face { fill: var(--shade); }
+.dial .wedge { fill: var(--tint); }
+.dial .ring { fill: none; stroke: var(--line); stroke-width: 0.7; }
+.dial .hand { stroke: var(--ink); stroke-width: 1.2; }
+.dial .number { font-weight: 800; text-anchor: middle; fill: var(--ink); }
+.dial .number.over { fill: var(--on-tint); }
+.dial .step { font: 400 6.4px 'Sans TC', sans-serif; text-anchor: middle; dominant-baseline: central; fill: var(--soft); }
+.dial .step.is-now { fill: var(--tint); }
+
+.doors { list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; padding: 26px 0 22px; }
+.door { display: block; text-decoration: none; }
+.door:hover { color: var(--ink); }
+.door b { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 18px; height: 96px; border-radius: 5px; background: var(--tint); color: var(--on-tint); font: 800 62px/1 var(--latin); font-stretch: 92%; transition: font-stretch 0.5s cubic-bezier(0.16, 1, 0.3, 1); }
+.door:is(:hover, :focus-visible) b { font-stretch: 138%; }
+.door b::after { content: '→'; font: 700 26px/1 'Sans TC', sans-serif; }
+.door strong { display: block; margin-top: 10px; font-weight: 400; }
+.door code { font-size: 13px; color: var(--soft); }
+
+form { display: flex; gap: 10px; margin-top: 22px; max-width: 30em; }
+label { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+input { flex: 1; min-width: 0; padding: 10px 14px; font: inherit; color: var(--ink); background: var(--shade); border: 0; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--line); }
+input::placeholder { color: var(--soft); opacity: 1; }
+button { padding: 10px 20px; font: inherit; color: var(--on-tint); background: var(--tint); border: 0; border-radius: 4px; cursor: pointer; }
+
+footer { padding: 14px 0 22px; font-size: 14px; color: var(--soft); }
+
+@media (max-width: 860px) {
+  main { grid-template-columns: 1fr; gap: 26px; align-content: start; padding-top: 6px; }
+  h1 { font-size: 12.4vw; }
+  .dial { width: 88%; }
+  .dial .step { font-size: 9.2px; }
+  .doors { grid-template-columns: 1fr 1fr; gap: 20px 14px; }
+  .door code { font-size: 12px; }
+  .door b { height: 78px; padding: 0 14px; font-size: 44px; }
+}
+@media (prefers-reduced-motion: reduce) { body, .door b { transition: none; } }
