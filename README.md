@@ -1,16 +1,31 @@
 # SockTuto
 
-用 C++ 學 socket 網路程式設計的練習：TCP、UDP、epoll，以及一個小型 HTTP 伺服器。
+一個自己寫的 C++ 小型網站伺服器，送出靜態檔案和簡單的 PHP 頁面。旁邊是 2022 年跟著課程做的 socket 練習。
 
-*English: C++ socket programming exercises: a small cross-platform socket wrapper library, TCP and UDP clients and servers, an epoll server, a minimal HTTP server with PHP support, and a syslog listener. [`siteserver/`](siteserver) is my own small web server, written from scratch in 2026.*
+*English: My own small C++ web server for static files and simple PHP pages, written from scratch in 2026. Next to it are C++ socket exercises from 2022: TCP, UDP, epoll, a minimal HTTP server, and a syslog listener.*
 
-## 先看這個：`siteserver`
+**[作品頁 Work page](https://evilryo0309.github.io/work/socktuto/)** · [執行伺服器 Run the server](#執行伺服器-run-the-server) · [伺服器的說明 About the server](siteserver/README.md)
 
-[`siteserver/`](siteserver) 是我自己寫的小型網站伺服器，用 C++ 送出靜態檔案和簡單的 PHP 頁面。`src/` 裡的練習跟著一門課程做，課程教的東西功勞屬於課程。我後來把練習擴充成可以放網站的版本，但那一版沒有存下來，所以 2026 年從頭重寫，沒有搬用課程的程式碼。
+![siteserver 送出的首頁：左邊寫著「這一頁，是它自己送出來的。」，右邊是寫著 200 的轉盤 The front page, sent by the server](siteserver/docs/home.png)
 
-![siteserver 送出的首頁](siteserver/docs/home.png)
+## 執行伺服器 Run the server
 
-## 這是什麼
+需要 Ubuntu 24.04，Windows 上用 WSL。*On Ubuntu 24.04, or WSL on Windows:*
+
+```sh
+sudo apt install git g++ make php-cgi
+git clone https://github.com/evilryo0309/SockTuto.git
+cd SockTuto/siteserver
+make run
+```
+
+打開 `http://127.0.0.1:8080/`，按 Ctrl+C 停下來。它只回答自己這台電腦。*Then open `http://127.0.0.1:8080/`. It answers this computer only.*
+
+## 由來
+
+[`siteserver/`](siteserver) 是我自己寫的。`src/` 裡的練習跟著一門課程做，課程教的東西功勞屬於課程。我後來把練習擴充成可以放網站的版本，但那一版沒有存下來，所以 2026 年從頭重寫，沒有搬用課程的程式碼。
+
+## `src/` 裡的練習
 
 `src/` 底下每個資料夾是一個獨立的小專案，都是跟著課程做的練習。
 
@@ -36,7 +51,7 @@
 - Windows：Visual Studio 專案檔（`.sln`、`.vcxproj`）
 - `xhttp` 的 PHP 支援需要 `php-cgi`
 
-## 怎麼執行
+## 執行練習
 
 以 Linux 為例。除了 `xsyslog` 只有 Visual Studio 專案檔，其他專案都有 `makefile`。`xsocket`、`tcpserver` 這類 `makefile` 的最後一步會把產物複製到 `/usr/lib` 或 `/usr/bin`，所以需要對應的權限。
 
