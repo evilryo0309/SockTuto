@@ -1,0 +1,32 @@
+name: siteserver
+on:
+  pull_request:
+    paths: [siteserver/**, .github/workflows/siteserver.yml]
+  push:
+    branches: [main]
+    paths: [siteserver/**, .github/workflows/siteserver.yml]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: plain
+          - name: address and undefined
+            sanitize: address,undefined
+          - name: thread
+            sanitize: thread
+    name: test (${{ matrix.name }})
+    defaults:
+      run:
+        working-directory: siteserver
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends g++ make php-cgi
+      - run: make -j4 SANITIZE=${{ matrix.sanitize }}
+      # The thread sanitizer cannot start while the kernel moves memory around at random.
+      - run: setarch -R make SANITIZE=${{ matrix.sanitize }} test
