@@ -1,26 +1,17 @@
 #pragma once
+#include <expected>
 #include <filesystem>
 #include <string>
-#include <variant>
 
 #include "handle.hpp"
 #include "http.hpp"
+#include "php.hpp"
+#include "reply.hpp"
 
-struct File {
-    Handle handle;
-    std::size_t size = 0;
-};
-
-struct Reply {
-    http::Status status = 200;
-    http::Headers headers;
-    std::variant<std::string, File> body;
-};
-
-// The folder being served. It answers a request with a file from that folder and never with one from outside it.
+// The folder being served. It answers a request with a file or a PHP page from that folder, never from outside it.
 class Site {
 public:
-    explicit Site(const std::filesystem::path& root);
+    Site(const std::filesystem::path& root, Php php);
 
     Reply answer(const http::Request& request) const;
     Reply refuse(http::Status status) const;
@@ -34,4 +25,5 @@ private:
     std::expected<Opened, http::Status> open(const std::string& file) const;
 
     Handle root_;
+    Php php_;
 };

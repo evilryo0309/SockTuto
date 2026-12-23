@@ -5,6 +5,7 @@ import signal
 import socket
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -211,6 +212,149 @@ class LeavingTheFolder(WithASite):
 
     def test_something_that_is_not_a_file_looks_missing_and_does_not_hang(self):
         self.assertEqual(self.server.get("/pipe").status, 404)
+
+
+class PhpPages(WithASite):
+    @classmethod
+    def fill(cls, root):
+        pages = {
+            "hello.php": 'Hello <?= htmlspecialchars($_GET["name"] ?? "nobody") ?>',
+            "form.php": '<?= $_SERVER["REQUEST_METHOD"], " ", strrev($_POST["word"] ?? "-") ?>',
+            "length.php": '<?= strlen(file_get_contents("php://input")) ?>',
+            "teapot.php": '<?php http_response_code(418); header("X-Pot: short"); header("Content-Type: text/plain"); ?>stout',
+            "away.php": '<?php header("Location: /hello.php");',
+            "cookie.php": '<?php setcookie("a", "1"); setcookie("b", "2"); echo $_COOKIE["seen"] ?? "";',
+            "where.php": '<?= json_encode([getcwd(), $_SERVER["SCRIPT_NAME"], $_SERVER["REQUEST_URI"], $_SERVER["DOCUMENT_ROOT"]]) ?>',
+            "environment.php": '<?= json_encode(getenv()) ?>',
+            "broken.php": '<?php echo "half a page"; this is not php',
+            "throws.php": '<?php throw new Exception("the reason why");',
+            "runs.php": '<?php $f = $_GET["f"]; echo function_exists($f) ? "can" : "cannot";',
+            "about.php": '<?php phpinfo();',
+            "large.php": '<?= str_repeat("x", 3000000) ?>',
+            "SHOUT.PHP": '<?= 6 * 7 ?>',
+        }
+        for name, text in pages.items():
+            (root / name).write_text(text)
+        (root / "app").mkdir()
+        (root / "app" / "index.php").write_text("app <?= 1 + 1 ?>")
+
+    def test_a_php_page_runs_and_its_output_is_the_reply(self):
+        reply = self.server.get("/hello.php?name=Ian")
+        self.assertEqual((reply.status, reply.body), (200, b"Hello Ian"))
+        self.assertEqual(reply.headers["content-type"], "text/html; charset=UTF-8")
+        self.assertEqual(reply.headers["content-length"], "9")
+
+    def test_a_folder_runs_its_index_page(self):
+        self.assertEqual(self.server.get("/app/").body, b"app 2")
+
+    def test_a_form_reaches_the_page(self):
+        reply = self.server.get("/form.php", method="POST", body=b"word=stop",
+                                headers=["Content-Type: application/x-www-form-urlencoded"])
+        self.assertEqual(reply.body, b"POST pots")
+
+    def test_a_large_form_and_a_large_page_both_arrive_whole(self):
+        self.assertEqual(self.server.get("/length.php", method="POST", body=b"a" * 1000000).body, b"1000000")
+        self.assertEqual(len(self.server.get("/large.php").body), 3000000)
+
+    def test_a_page_sets_its_own_status_and_headers(self):
+        reply = self.server.get("/teapot.php")
+        self.assertEqual((reply.status, reply.headers["x-pot"], reply.body), (418, "short", b"stout"))
+        self.assertTrue(reply.headers["content-type"].startswith("text/plain"))
+
+    def test_a_page_can_send_the_visitor_elsewhere(self):
+        reply = self.server.get("/away.php")
+        self.assertEqual((reply.status, reply.headers["location"]), (302, "/hello.php"))
+
+    def test_cookies_go_both_ways(self):
+        reply = self.server.get("/cookie.php", headers=["Cookie: seen=yes"])
+        self.assertEqual(reply.body, b"yes")
+        self.assertEqual(reply.raw.count(b"Set-Cookie: "), 2)
+
+    def test_a_page_knows_where_it_is(self):
+        root = str(self.root).replace("/", "\\/")
+        self.assertEqual(self.server.get("/where.php?a=1").body.decode(),
+                         f'["{root}","\\/where.php","\\/where.php?a=1","{root}"]')
+
+    def test_head_runs_the_page_and_sends_no_body(self):
+        reply = self.server.get("/hello.php", method="HEAD")
+        self.assertEqual((reply.status, reply.body), (200, b""))
+
+    def test_the_extension_is_php_in_any_case_so_source_is_never_sent(self):
+        self.assertEqual(self.server.get("/SHOUT.PHP").body, b"42")
+
+    def test_a_broken_page_gets_a_500_that_says_nothing_about_this_machine(self):
+        for target in ("/broken.php", "/throws.php"):
+            with self.subTest(target):
+                reply = self.server.get(target)
+                self.assertEqual((reply.status, reply.body), (500, b"500 Internal Server Error\n"))
+        self.assertIn("the reason why", self.server.errors())
+
+    def test_no_reply_names_the_php_version(self):
+        self.assertNotIn("x-powered-by", self.server.get("/hello.php").headers)
+
+    def test_a_page_cannot_print_the_server_details(self):
+        self.assertEqual(self.server.get("/about.php").status, 500)
+
+
+class RunningACommand(WithASite):
+    @classmethod
+    def fill(cls, root):
+        PhpPages.fill.__func__(cls, root)
+        os.environ["SITESERVER_TEST_SECRET"] = SECRET
+        cls.addClassCleanup(os.environ.pop, "SITESERVER_TEST_SECRET")
+
+    def made(self):
+        return [p for folder in (self.base, self.root, Path.cwd()) for p in folder.glob("INJECTED*")]
+
+    def test_a_command_in_the_query_is_only_text(self):
+        for query in (";touch&INJECTED;", ";touch%20INJECTED;", "$(touch${IFS}INJECTED)", "`touch${IFS}INJECTED`",
+                      "|touch${IFS}INJECTED", "name=;touch${IFS}INJECTED;", "name=a%0Atouch%20INJECTED",
+                      "&&touch${IFS}INJECTED", ">INJECTED"):
+            with self.subTest(query):
+                self.assertEqual(self.server.get("/hello.php?" + query).status, 200)
+                self.assertEqual(self.made(), [])
+
+    def test_the_page_sees_the_command_as_the_text_it_is(self):
+        self.assertEqual(self.server.get("/hello.php?name=;touch%20INJECTED;").body, b"Hello ;touch INJECTED;")
+
+    def test_a_command_in_the_path_or_a_header_is_only_text(self):
+        for target in ("/hello.php;touch${IFS}INJECTED", "/;touch${IFS}INJECTED;.php", "/$(touch${IFS}INJECTED).php"):
+            with self.subTest(target):
+                self.assertEqual(self.server.get(target).status, 404)
+        self.server.get("/hello.php", headers=["User-Agent: () { :;}; touch INJECTED", "Cookie: $(touch INJECTED)"])
+        self.assertEqual(self.made(), [])
+
+    def test_a_query_is_never_read_as_options_for_php(self):
+        for query in ("-s", "-i", "-v", "-d+display_errors%3d1", "--version", "-dauto_prepend_file%3d/etc/passwd"):
+            with self.subTest(query):
+                self.assertEqual(self.server.get("/hello.php?" + query).body, b"Hello nobody")
+
+    def test_a_page_cannot_run_a_command_either(self):
+        for name in ("exec", "shell_exec", "system", "passthru", "popen", "proc_open", "mail"):
+            with self.subTest(name):
+                self.assertEqual(self.server.get("/runs.php?f=" + name).body, b"cannot")
+
+    def test_php_gets_no_secret_from_the_environment_and_no_proxy_from_a_header(self):
+        body = self.server.get("/environment.php", headers=["Proxy: http://evil.example"]).body
+        self.assertIn(b"QUERY_STRING", body)
+        self.assertNotIn(SECRET.encode(), body)
+        self.assertNotIn(b"evil.example", body)
+
+
+class WithoutPhp(WithASite):
+    options = ("--php", "/no/such/php-cgi")
+
+    @classmethod
+    def fill(cls, root):
+        (root / "index.html").write_text("front")
+        (root / "a.php").write_text("<?php secret source")
+
+    def test_a_php_page_says_it_cannot_run_and_never_shows_its_source(self):
+        reply = self.server.get("/a.php")
+        self.assertEqual((reply.status, reply.body), (503, b"503 Service Unavailable\n"))
+
+    def test_static_pages_still_work(self):
+        self.assertEqual(self.server.get("/").body, b"front")
 
 
 class BadRequests(WithASite):

@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <exception>
 #include <filesystem>
+#include <string>
 #include <string_view>
 
 #include "server.hpp"
@@ -13,6 +14,7 @@ namespace {
 
 struct Options {
     std::filesystem::path root;
+    std::string php = "php-cgi";
     std::uint16_t port = 8080;
 };
 
@@ -26,6 +28,8 @@ bool parse(int count, char** words, Options& options) {
             if (error != std::errc{} || end != value.data() + value.size()) return false;
         } else if (name == "--root") {
             options.root = value;
+        } else if (name == "--php") {
+            options.php = value;
         } else {
             return false;
         }
@@ -38,9 +42,10 @@ bool parse(int count, char** words, Options& options) {
 int main(int count, char** words) {
     std::setvbuf(stdout, nullptr, _IOLBF, BUFSIZ);
     try {
-        Options options{.root = std::filesystem::read_symlink("/proc/self/exe").parent_path() / "www"};
+        const auto home = std::filesystem::read_symlink("/proc/self/exe").parent_path();
+        Options options{.root = home / "www"};
         if (!parse(count, words, options)) {
-            std::fputs("usage: siteserver [--port 8080] [--root www]\n", stderr);
+            std::fputs("usage: siteserver [--port 8080] [--root www] [--php php-cgi]\n", stderr);
             return 2;
         }
 
@@ -51,7 +56,7 @@ int main(int count, char** words) {
         sigaddset(&stop, SIGTERM);
         pthread_sigmask(SIG_BLOCK, &stop, nullptr);
 
-        const Site site(options.root);
+        const Site site(options.root, Php(options.php, home.string()));
         const Server server(site, options.port);
         std::printf("http://127.0.0.1:%d/  (this machine only, Ctrl+C stops it)\n", server.port());
         int signal = 0;

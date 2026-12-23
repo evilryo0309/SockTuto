@@ -7,6 +7,7 @@
 
 #include <cerrno>
 #include <system_error>
+#include <utility>
 
 #include "path.hpp"
 
@@ -19,6 +20,15 @@ Handle open_beneath(int folder, const std::string& file) {
     how.flags = O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY;
     how.resolve = RESOLVE_BENEATH | RESOLVE_NO_MAGICLINKS;
     return Handle(static_cast<int>(syscall(SYS_openat2, folder, file.empty() ? "." : file.c_str(), &how, sizeof how)));
+}
+
+// PHP opens the page by name, so it gets the name of the file that was really opened, with every link resolved.
+cgi::Script script_of(const Handle& root, const Handle& page) {
+    const auto name = [](const Handle& handle) {
+        return std::filesystem::read_symlink("/proc/self/fd/" + std::to_string(handle.get()));
+    };
+    const auto folder = name(root);
+    return {folder.string(), name(page).lexically_relative(folder).string()};
 }
 
 http::Status status_of(int error) {
@@ -37,7 +47,8 @@ http::Status status_of(int error) {
 
 }
 
-Site::Site(const std::filesystem::path& root) : root_(::open(root.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC)) {
+Site::Site(const std::filesystem::path& root, Php php)
+    : root_(::open(root.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC)), php_(std::move(php)) {
     if (!root_) throw std::system_error(errno, std::generic_category(), "cannot open the site folder " + root.string());
     if (!open_beneath(root_.get(), "")) throw std::system_error(errno, std::generic_category(), "this needs Linux 5.6 or later");
 }
@@ -62,19 +73,27 @@ Reply Site::answer(const http::Request& request) const {
             const auto query = request.query.empty() ? "" : "?" + request.query;
             return {301, {{"Location", path::to_url(file) + "/" + query}}, {}};
         }
-        file += file.empty() ? "index.html" : "/index.html";
-        opened = open(file);
+        const auto folder = file.empty() ? "" : file + "/";
+        for (const auto* const index : {"index.html", "index.php"}) {
+            file = folder + index;
+            opened = open(file);
+            if (opened || opened.error() != 404) break;
+        }
         if (opened && opened->folder) return refuse(404);
     } else if (opened && inside->folder) {
         return refuse(404);
     }
     if (!opened) return refuse(opened.error());
 
-    if (path::is_php(file)) return refuse(501);
-    if (request.method != "GET" && request.method != "HEAD") {
+    const bool php = path::is_php(file);
+    if (request.method != "GET" && request.method != "HEAD" && !(php && request.method == "POST")) {
         auto reply = refuse(405);
-        reply.headers.push_back({"Allow", "GET, HEAD"});
+        reply.headers.push_back({"Allow", php ? "GET, HEAD, POST" : "GET, HEAD"});
         return reply;
+    }
+    if (php) {
+        auto reply = php_.run(request, script_of(root_, opened->handle));
+        return reply ? std::move(*reply) : refuse(reply.error());
     }
     return {200, {{"Content-Type", std::string(path::content_type(file))}}, File{std::move(opened->handle), opened->size}};
 }
