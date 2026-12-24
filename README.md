@@ -50,6 +50,7 @@ make run
 - Linux：`g++` 與 `makefile`
 - Windows：Visual Studio 專案檔（`.sln`、`.vcxproj`）
 - `xhttp` 的 PHP 支援需要 `php-cgi`
+- 授權 Licence：只有 `siteserver/` 用 [MIT 授權](siteserver/LICENSE)，其中 `www/fonts` 的字型不是我的，用 OFL 1.1。repo 的其他部分跟著課程做，沒有授權。*Only `siteserver/` is under the MIT licence, except the fonts in `www/fonts`, which are not mine and stay under OFL 1.1. The rest of the repo follows a course and has no licence.*
 
 ## 執行練習
 
